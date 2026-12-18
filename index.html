@@ -46,6 +46,12 @@ background-size:33.333% 33.333%}
 #gal div{aspect-ratio:1;background:#333 center/cover;border-radius:6px;position:relative;cursor:pointer}
 #gal small{position:absolute;right:4px;bottom:4px;background:#000a;border-radius:4px;padding:1px 4px;font-size:11px}
 #viewer img,#viewer video{max-width:100%;max-height:68vh;border-radius:10px;display:block;margin:0 auto 12px}
+.chip{background:#2c2c2e;border:1px solid #fff2;color:#fff;border-radius:14px;padding:4px 10px;font-size:12px;cursor:pointer;margin:4px 4px 0 0}
+.chip:active{background:#ffc400;color:#000}
+.btn:disabled{opacity:.35;cursor:default}
+#tplGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tc{border:2px solid transparent;border-radius:10px;overflow:hidden;background:#2c2c2e;cursor:pointer}
+.tc.act{border-color:#ffc400}.tc canvas{width:100%;display:block}.tc div{padding:5px 8px;font-size:13px}
 #toast{position:fixed;top:90px;left:50%;transform:translateX(-50%);background:#000c;padding:8px 16px;border-radius:20px;font-size:14px;z-index:30;display:none}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}
 #cd{position:absolute;inset:0;display:none;place-items:center;font-size:120px;font-weight:700;text-shadow:0 0 20px #000;z-index:4}
@@ -61,6 +67,7 @@ background-size:33.333% 33.333%}
       <button class="ib" id="bGrid" title="Grade">▦</button>
       <button class="ib" id="bTimer" title="Temporizador">⏱</button>
       <button class="ib" id="bGps" title="GPS">📍</button>
+      <button class="ib" id="bTpl" title="Modelos de carimbo">🏷</button>
       <button class="ib" id="bSet" title="Configurações do carimbo">⚙</button>
     </div>
     <div id="rec">● 00:00</div>
@@ -79,8 +86,19 @@ background-size:33.333% 33.333%}
 
 <!-- Configurações -->
 <div class="panel" id="pSet"><div class="sheet">
-  <h2>Carimbo <button class="btn sec" onclick="closeP('pSet')">Fechar</button></h2>
-  <div class="row"><label>Data e hora</label><input type="checkbox" id="oTime" checked></div>
+  <h2>Carimbo <span><button class="btn sec" onclick="closeP('pSet');openTplGallery()">Modelos</button> <button class="btn sec" onclick="closeP('pSet')">Fechar</button></span></h2>
+  <div class="row"><label>Modelo</label><select id="oTpl"></select></div>
+  <div id="tplState" style="font-size:12px;opacity:.7;margin:6px 0"></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">
+    <button class="btn" id="tSave">Salvar</button><button class="btn sec" id="tNew">Salvar como novo</button>
+    <button class="btn sec" id="tRen">Renomear</button><button class="btn sec" id="tReset">Restaurar</button><button class="btn sec" id="tDel">Excluir</button>
+  </div>
+  <div style="padding:8px 0;border-bottom:1px solid #fff1;font-size:14px">
+    <label>Conteúdo do carimbo <span style="opacity:.6">(uma linha do texto = uma linha na foto)</span></label>
+    <textarea id="oLayout" rows="6" spellcheck="false" style="width:100%;max-width:100%;margin-top:6px;font-family:ui-monospace,Consolas,monospace"></textarea>
+    <div id="chips" style="margin-top:4px"></div>
+    <div style="font-size:12px;opacity:.6;margin-top:6px">Toque num campo para inserir. Campos sem valor (ex.: sem GPS) somem; a linha inteira some se todos os seus campos estiverem vazios.</div>
+  </div>
   <div class="row"><label>Formato</label><select id="oFmt">
     <option value="dmy">31/12/2026 14:30:05</option>
     <option value="dmy12">31/12/2026 02:30:05 PM</option>
@@ -88,14 +106,10 @@ background-size:33.333% 33.333%}
     <option value="long">quinta-feira, 31 de dezembro de 2026</option>
     <option value="mdy">12/31/2026 14:30:05</option></select></div>
   <div class="row"><label>Fuso horário</label><select id="oTz"></select></div>
-  <div class="row"><label>Coordenadas GPS</label><input type="checkbox" id="oCoord" checked></div>
-  <div class="row"><label>Endereço (via internet)</label><input type="checkbox" id="oAddr" checked></div>
   <div class="row"><label>Mapa em miniatura (via internet)</label><input type="checkbox" id="oMap" checked></div>
   <div class="row"><label>Zoom do mapa</label><select id="oMapZ"><option value="15">Bairro</option><option value="16">Rua</option><option value="17" selected>Quarteirão</option><option value="18">Detalhe</option></select></div>
-  <div class="row"><label>Altitude / precisão</label><input type="checkbox" id="oAlt"></div>
-  <div class="row"><label>Texto personalizado</label><input type="text" id="oNote" placeholder="Ex.: Obra 137 – Bloco B"></div>
-  <div class="row"><label>Nome / responsável</label><input type="text" id="oName" placeholder="Seu nome"></div>
-  <div class="row"><label>Nº sequencial</label><input type="checkbox" id="oSeq"></div>
+  <div class="row"><label>Texto livre <small style="opacity:.6">{nota}</small></label><input type="text" id="oNote" placeholder="Ex.: Obra 137 – Bloco B"></div>
+  <div class="row"><label>Nome / responsável <small style="opacity:.6">{nome}</small></label><input type="text" id="oName" placeholder="Seu nome"></div>
   <div class="row"><label>Logo / marca d'água</label><input type="file" id="oLogo" accept="image/*" style="max-width:55%"></div>
   <div class="row"><label>Posição</label><select id="oPos">
     <option value="bl">Inferior esquerdo</option><option value="br">Inferior direito</option><option value="bc">Inferior centro</option>
@@ -109,6 +123,12 @@ background-size:33.333% 33.333%}
   <div class="row"><label>Qualidade JPEG</label><input type="range" id="oQ" min="0.5" max="1" step="0.05" value="0.92"></div>
   <div class="row"><label>Espelhar selfie</label><input type="checkbox" id="oMirror"></div>
   <div class="row"><label>Salvar também no dispositivo (download)</label><input type="checkbox" id="oDl" checked></div>
+</div></div>
+
+<!-- Modelos -->
+<div class="panel" id="pTpl"><div class="sheet">
+  <h2>Modelos de carimbo <span><button class="btn sec" id="tEdit">Editar</button> <button class="btn sec" onclick="closeP('pTpl')">Fechar</button></span></h2>
+  <div id="tplGrid"></div>
 </div></div>
 
 <!-- Galeria -->
@@ -131,7 +151,7 @@ let stream=null, facing='environment', mode='photo', gps=null, addr='', timerSec
 let recorder=null, chunks=[], recStart=0, recTick=null, drawLoop=null, logoImg=null;
 
 /* ---------- Config persistente ---------- */
-const ids=['oMap','oMapZ','oTime','oFmt','oTz','oCoord','oAddr','oAlt','oNote','oName','oSeq','oPos','oSize','oColor','oBg','oRes','oQ','oMirror','oDl'];
+const ids=['oTpl','oLayout','oMap','oMapZ','oFmt','oTz','oNote','oName','oPos','oSize','oColor','oBg','oRes','oQ','oMirror','oDl'];
 const tzs=[['','Do dispositivo'],['America/Sao_Paulo','Brasília'],['America/Manaus','Manaus'],['America/Noronha','Noronha'],['UTC','UTC'],['Europe/Lisbon','Lisboa'],['America/New_York','Nova York']];
 $('oTz').innerHTML=tzs.map(t=>`<option value="${t[0]}">${t[1]}</option>`).join('');
 function loadCfg(){
@@ -144,14 +164,26 @@ function saveCfg(){
   const c={}; ids.forEach(i=>{const e=$(i);c[i]=e.type==='checkbox'?e.checked:e.value;});
   localStorage.setItem('stampcfg',JSON.stringify(c));
 }
-ids.forEach(i=>$(i).addEventListener('change',()=>{saveCfg(); if(i==='oRes')startCam(); if(i==='oAddr'||i==='oCoord')updateAddr(true); if(i==='oMap'||i==='oMapZ'){mapKey='';updateMap();} if(i==='oMirror')applyMirror();}));
+ids.forEach(i=>{
+  const e=$(i);
+  const h=ev=>{
+    if(i==='oTpl'){applyTpl(getTpl(e.value));return;}
+    saveCfg(); if(i==='oRes')startCam();
+    if(i==='oLayout'&&ev.type==='change')updateAddr(true);
+    if(i==='oMap'||i==='oMapZ'){mapKey='';updateMap();}
+    if(i==='oMirror')applyMirror();
+    tplState();
+  };
+  e.addEventListener('change',h);
+  if(e.tagName==='TEXTAREA'||e.type==='text'||e.type==='range')e.addEventListener('input',h);
+});
 $('oLogo').addEventListener('change',e=>{
   const f=e.target.files[0]; if(!f)return; const r=new FileReader();
   r.onload=()=>{try{localStorage.setItem('stamplogo',r.result)}catch(_){toast('Logo grande demais')} logoImg=new Image();logoImg.src=r.result;};
   r.readAsDataURL(f);
 });
-const cfg=()=>({map:$('oMap').checked,time:$('oTime').checked,fmt:$('oFmt').value,tz:$('oTz').value,coord:$('oCoord').checked,addr:$('oAddr').checked,alt:$('oAlt').checked,
-  note:$('oNote').value.trim(),name:$('oName').value.trim(),seq:$('oSeq').checked,pos:$('oPos').value,size:+$('oSize').value,color:$('oColor').value,
+const cfg=()=>({map:$('oMap').checked,layout:$('oLayout').value,fmt:$('oFmt').value,tz:$('oTz').value,addr:$('oLayout').value.includes('{endereco}'),
+  note:$('oNote').value.trim(),name:$('oName').value.trim(),seq:$('oLayout').value.includes('{seq}'),pos:$('oPos').value,size:+$('oSize').value,color:$('oColor').value,
   bg:+$('oBg').value,res:+$('oRes').value,q:+$('oQ').value,mirror:$('oMirror').checked,dl:$('oDl').checked});
 
 /* ---------- Utilidades ---------- */
@@ -245,25 +277,56 @@ function fmtTime(d,c){
     default:return `${t.day}/${t.month}/${t.year} ${h}:${t.minute}:${t.second}`;
   }
 }
-function stampLines(c,withSeq){
-  const L=[];
-  if(c.time)L.push(fmtTime(new Date(),c));
-  if(c.coord&&gps)L.push(`Lat ${gps.latitude.toFixed(6)}  Lon ${gps.longitude.toFixed(6)}`);
-  if(c.alt&&gps)L.push(`Alt ${gps.altitude!=null?gps.altitude.toFixed(0)+' m':'--'}  ±${Math.round(gps.accuracy)} m`);
-  if(c.addr&&addr)L.push(addr);
-  if(c.note)L.push(c.note);
-  const tail=[c.name,c.seq&&withSeq?'Nº '+String(seq).padStart(4,'0'):''].filter(Boolean).join('  •  ');
-  if(tail)L.push(tail);
-  return L;
+function dtParts(d,c){
+  const o={timeZone:c.tz||undefined};
+  if(c.fmt==='long')return {data:new Intl.DateTimeFormat('pt-BR',{...o,dateStyle:'full'}).format(d),hora:new Intl.DateTimeFormat('pt-BR',{...o,timeStyle:'medium'}).format(d)};
+  const s=fmtTime(d,c),i=s.indexOf(' ');return {data:s.slice(0,i),hora:s.slice(i+1)};
+}
+const SAMPLE_GPS={latitude:-23.55052,longitude:-46.633308,altitude:760,accuracy:8};
+const SAMPLE_ADDR='Av. Paulista, 1578 – Bela Vista, São Paulo – SP';
+function stampValues(c,withSeq,sample){
+  const d=sample?new Date(2026,11,18,14,32,7):new Date();
+  const g=sample?SAMPLE_GPS:gps, dt=dtParts(d,c);
+  return {
+    datahora:fmtTime(d,c),data:dt.data,hora:dt.hora,
+    semana:new Intl.DateTimeFormat('pt-BR',{timeZone:c.tz||undefined,weekday:'long'}).format(d),
+    lat:g?g.latitude.toFixed(6):'',lon:g?g.longitude.toFixed(6):'',
+    coord:g?`Lat ${g.latitude.toFixed(6)}  Lon ${g.longitude.toFixed(6)}`:'',
+    alt:g&&g.altitude!=null?Math.round(g.altitude)+' m':'',
+    precisao:g?'±'+Math.round(g.accuracy)+' m':'',
+    endereco:sample?SAMPLE_ADDR:addr,
+    nota:c.note||(sample?'Obra 137 – Bloco B':''),
+    nome:c.name||(sample?'João Silva':''),
+    seq:withSeq||sample?String(sample?1:seq).padStart(4,'0'):''
+  };
+}
+// Linhas do carimbo a partir do modelo de texto: {campos} vazios somem; linha sem nenhum valor é descartada.
+function stampLines(c,withSeq,sample){
+  const v=stampValues(c,withSeq,sample);
+  return (c.layout||'').split('\n').map(line=>{
+    let had=false,any=false;
+    const out=line.replace(/\{(\w+)\}/g,(m,k)=>{if(!(k in v))return m;had=true;if(v[k])any=true;return v[k];});
+    return had&&!any?'':out.trim();
+  }).filter(Boolean);
+}
+function sampleMap(){
+  if(sampleMap.c)return sampleMap.c;
+  const c=document.createElement('canvas');c.width=c.height=384;const x=c.getContext('2d');
+  x.fillStyle='#e9e5dc';x.fillRect(0,0,384,384);x.fillStyle='#bfdcb0';x.fillRect(220,40,130,110);
+  x.strokeStyle='#fff';x.lineWidth=18;x.beginPath();x.moveTo(0,200);x.lineTo(384,150);x.moveTo(150,0);x.lineTo(210,384);x.stroke();
+  x.strokeStyle='#f3c668';x.lineWidth=8;x.beginPath();x.moveTo(0,300);x.lineTo(384,290);x.stroke();
+  x.fillStyle='#e22';x.strokeStyle='#fff';x.lineWidth=6;x.beginPath();x.arc(192,192,16,0,7);x.fill();x.stroke();
+  return sampleMap.c=c;
 }
 function wrap(ctx,text,max){
   const words=text.split(' '),out=[];let line='';
   for(const w of words){const t=line?line+' '+w:w; if(ctx.measureText(t).width>max&&line){out.push(line);line=w;}else line=t;}
   if(line)out.push(line);return out;
 }
-function drawStamp(ctx,W,H,c,withSeq=true){
-  const lines=stampLines(c,withSeq); const hasLogo=logoImg&&logoImg.complete&&logoImg.naturalWidth;
-  const hasMap=c.map&&mapCv;
+function drawStamp(ctx,W,H,c,withSeq=true,sample=false){
+  const lines=stampLines(c,withSeq,sample); const hasLogo=logoImg&&logoImg.complete&&logoImg.naturalWidth;
+  const mc=mapCv||(sample?sampleMap():null);
+  const hasMap=c.map&&mc;
   if(!lines.length&&!hasLogo&&!hasMap)return;
   const base=Math.min(W,H)*c.size/100; ctx.font=`600 ${base}px system-ui,Segoe UI,Roboto,sans-serif`;
   const pad=base*.6, mapS=hasMap?base*6:0, gap=hasMap?pad:0;
@@ -279,7 +342,7 @@ function drawStamp(ctx,W,H,c,withSeq=true){
   let cy=y+pad; const al=c.pos[1]==='r'?'right':c.pos[1]==='c'?'center':'left';
   const cx0=al==='right'?x+bw-pad-contentW:al==='center'?x+(bw-contentW)/2:x+pad;
   if(hasLogo){const lx=al==='right'?x+bw-pad-lw:al==='center'?x+bw/2-lw/2:x+pad;ctx.drawImage(logoImg,lx,cy,lw,lhgt);cy+=lhgt+pad*.5;}
-  if(hasMap){ctx.save();ctx.beginPath();ctx.roundRect(cx0,cy,mapS,mapS,base*.3);ctx.clip();ctx.drawImage(mapCv,cx0,cy,mapS,mapS);ctx.restore();
+  if(hasMap){ctx.save();ctx.beginPath();ctx.roundRect(cx0,cy,mapS,mapS,base*.3);ctx.clip();ctx.drawImage(mc,cx0,cy,mapS,mapS);ctx.restore();
     ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,base*.08);ctx.beginPath();ctx.roundRect(cx0,cy,mapS,mapS,base*.3);ctx.stroke();}
   ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle=c.color;
   ctx.shadowColor='#000';ctx.shadowBlur=c.bg>0?0:base*.25;
@@ -369,8 +432,99 @@ $('vShare').onclick=async()=>{const f=new File([cur.blob],curName(),{type:cur.bl
 $('vDel').onclick=()=>{tx('readwrite').delete(cur.id).onsuccess=()=>{closeP('pView');refreshThumb();$('thumb').click();};};
 $('gClear').onclick=()=>{if(confirm('Apagar toda a galeria do app?'))tx('readwrite').clear().onsuccess=()=>{refreshThumb();$('thumb').click();};};
 
+/* ---------- Modelos de carimbo (prontos + editáveis) ---------- */
+const BUILTIN=[
+ {id:'classico',name:'Clássico',layout:'{datahora}\n{coord}\n{endereco}\n{nota}\n{nome}',pos:'bl',size:3.5,color:'#ffffff',bg:'0.45',map:false,mapZ:'17'},
+ {id:'mapa',name:'Mapa + endereço',layout:'{hora}\n{data}  {semana}\n{endereco}\n{coord}\n{nota}',pos:'bl',size:3.25,color:'#ffffff',bg:'0.45',map:true,mapZ:'17'},
+ {id:'obra',name:'Obra / Relatório',layout:'OBRA: {nota}\nResp.: {nome}\n{datahora}\n{endereco}\nFoto nº {seq}',pos:'bl',size:3.25,color:'#ffffff',bg:'0.8',map:true,mapZ:'16'},
+ {id:'vistoria',name:'Vistoria',layout:'VISTORIA Nº {seq}\n{nota}\n{datahora}\n{coord}\n{endereco}\nVistoriador: {nome}',pos:'tl',size:3,color:'#ffffff',bg:'0.8',map:false,mapZ:'17'},
+ {id:'ponto',name:'Ponto / Presença',layout:'REGISTRO DE PRESENÇA\n{nome}\n{data}  {hora}\n{endereco}',pos:'bc',size:3.5,color:'#ffffff',bg:'0.8',map:false,mapZ:'17'},
+ {id:'entrega',name:'Entrega / Serviço',layout:'{nota}\n{data} • {hora}\n{endereco}\n{nome}',pos:'br',size:3.5,color:'#ffffff',bg:'0.45',map:false,mapZ:'17'},
+ {id:'tecnico',name:'Técnico (GPS completo)',layout:'{datahora}\nLat {lat}\nLon {lon}\nAlt {alt}  {precisao}\n{endereco}',pos:'tl',size:3.25,color:'#ffe45c',bg:'0.8',map:false,mapZ:'17'},
+ {id:'minimo',name:'Minimalista',layout:'{data}  {hora}',pos:'br',size:3,color:'#ffffff',bg:'0',map:false,mapZ:'17'}
+];
+let custom=[];try{custom=JSON.parse(localStorage.getItem('stamptpls')||'[]');}catch(_){}
+const allTpl=()=>[...BUILTIN,...custom];
+const getTpl=id=>allTpl().find(t=>t.id===id)||BUILTIN[0];
+const isBuiltin=id=>BUILTIN.some(t=>t.id===id);
+const persistTpl=()=>localStorage.setItem('stamptpls',JSON.stringify(custom));
+const TKEYS={pos:'oPos',size:'oSize',color:'oColor',bg:'oBg',map:'oMap',mapZ:'oMapZ'};
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+function fillTplSelect(sel){
+  $('oTpl').innerHTML='<optgroup label="Prontos">'+BUILTIN.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')+'</optgroup>'+
+    (custom.length?'<optgroup label="Meus modelos">'+custom.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')+'</optgroup>':'');
+  if(sel)$('oTpl').value=sel;
+}
+function snapshot(){return {layout:$('oLayout').value,pos:$('oPos').value,size:+$('oSize').value,color:$('oColor').value,bg:$('oBg').value,map:$('oMap').checked,mapZ:$('oMapZ').value};}
+function applyTpl(t){
+  $('oTpl').value=t.id; $('oLayout').value=t.layout;
+  for(const k in TKEYS){const el=$(TKEYS[k]); el.type==='checkbox'?el.checked=!!t[k]:el.value=t[k];}
+  saveCfg(); mapKey=''; updateMap(); updateAddr(true); tplState();
+}
+function tplDirty(t){
+  const s=snapshot();
+  return s.layout!==t.layout||s.pos!==t.pos||s.size!==+t.size||s.color.toLowerCase()!==t.color.toLowerCase()||+s.bg!==+t.bg||s.map!==!!t.map||s.mapZ!==String(t.mapZ);
+}
+function tplState(){
+  const t=getTpl($('oTpl').value),b=isBuiltin(t.id),d=tplDirty(t);
+  $('tplState').textContent=(b?'Modelo pronto':'Meu modelo')+(d?' • modificado (ainda não salvo)':'');
+  $('tDel').disabled=b; $('tRen').disabled=b; $('tReset').disabled=!d;
+  $('tSave').textContent=b?'Salvar como meu modelo':'Salvar';
+}
+function saveAsNew(){
+  const cur=getTpl($('oTpl').value);
+  const name=(prompt('Nome do novo modelo:',isBuiltin(cur.id)?cur.name+' (meu)':cur.name+' (cópia)')||'').trim();
+  if(!name)return;
+  const t={id:'c'+Date.now(),name,...snapshot()};
+  custom.push(t);persistTpl();fillTplSelect(t.id);saveCfg();tplState();toast('Modelo salvo');
+}
+$('tNew').onclick=saveAsNew;
+$('tSave').onclick=()=>{
+  const t=getTpl($('oTpl').value);
+  if(isBuiltin(t.id))return saveAsNew();
+  Object.assign(t,snapshot());persistTpl();tplState();toast('Modelo atualizado');
+};
+$('tRen').onclick=()=>{
+  const t=getTpl($('oTpl').value);if(isBuiltin(t.id))return;
+  const n=(prompt('Novo nome:',t.name)||'').trim();if(!n)return;
+  t.name=n;persistTpl();fillTplSelect(t.id);tplState();
+};
+$('tReset').onclick=()=>applyTpl(getTpl($('oTpl').value));
+$('tDel').onclick=()=>{
+  const t=getTpl($('oTpl').value);if(isBuiltin(t.id)||!confirm(`Excluir o modelo "${t.name}"?`))return;
+  custom=custom.filter(x=>x.id!==t.id);persistTpl();fillTplSelect();applyTpl(BUILTIN[0]);
+};
+const CHIPS=[['datahora','Data e hora'],['data','Data'],['hora','Hora'],['semana','Dia da semana'],['coord','Coordenadas'],['lat','Latitude'],['lon','Longitude'],['alt','Altitude'],['precisao','Precisão'],['endereco','Endereço'],['nota','Texto livre'],['nome','Nome'],['seq','Nº sequencial']];
+$('chips').innerHTML=CHIPS.map(([k,l])=>`<button type="button" class="chip" data-k="${k}">${l}</button>`).join('');
+$('chips').onclick=e=>{
+  const k=e.target.dataset.k;if(!k)return;
+  const t=$('oLayout'),s=t.selectionStart??t.value.length,en=t.selectionEnd??s;
+  t.setRangeText('{'+k+'}',s,en,'end');t.focus();
+  t.dispatchEvent(new Event('input'));t.dispatchEvent(new Event('change'));
+};
+function tplCfg(t){return {...cfg(),layout:t.layout,pos:t.pos,size:+t.size,color:t.color,bg:+t.bg,map:!!t.map};}
+function openTplGallery(){
+  const g=$('tplGrid');g.innerHTML='';const cur=$('oTpl').value;
+  allTpl().forEach(t=>{
+    const d=document.createElement('div');d.className='tc'+(t.id===cur?' act':'');
+    const cv=document.createElement('canvas');cv.width=480;cv.height=270;const x=cv.getContext('2d');
+    const gr=x.createLinearGradient(0,0,480,270);gr.addColorStop(0,'#4a6a8a');gr.addColorStop(.6,'#7d8a6a');gr.addColorStop(1,'#a07a50');
+    x.fillStyle=gr;x.fillRect(0,0,480,270);
+    drawStamp(x,480,270,tplCfg(t),true,true);
+    const n=document.createElement('div');n.textContent=t.name+(isBuiltin(t.id)?'':' ★');
+    d.append(cv,n);d.onclick=()=>{applyTpl(t);closeP('pTpl');toast('Modelo: '+t.name);};
+    g.appendChild(d);
+  });
+  openP('pTpl');
+}
+$('bTpl').onclick=openTplGallery;
+$('tEdit').onclick=()=>{closeP('pTpl');openP('pSet');};
+
 /* ---------- Init ---------- */
-loadCfg();startCam();startGps();
+fillTplSelect();loadCfg();
+if(!$('oLayout').value||!allTpl().some(t=>t.id===$('oTpl').value))applyTpl(getTpl($('oTpl').value));
+tplState();
+startCam();startGps();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
