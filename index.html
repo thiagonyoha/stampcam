@@ -19,7 +19,11 @@ background-size:33.333% 33.333%}
 .ib{width:42px;height:42px;border-radius:50%;border:0;background:#2c2c2ecc;border:1px solid #fff3;color:#fff;font-size:18px;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px)}
 .ib.on{background:#ffc400;color:#000}
 #rec{position:absolute;top:70px;left:50%;transform:translateX(-50%);background:#e22;padding:3px 12px;border-radius:12px;font-size:14px;display:none;z-index:3}
-#zoomwrap{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:none;gap:8px;align-items:center;background:#0006;padding:6px 12px;border-radius:20px;z-index:3}
+#zoomwrap{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:none;flex-direction:column;gap:6px;align-items:center;background:#0007;padding:8px 12px;border-radius:18px;z-index:3;width:min(92%,420px)}
+.zrow{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px}
+.zrow:empty{display:none}
+.zb{background:#2c2c2ecc;color:#fff;border:1px solid #fff3;border-radius:16px;padding:4px 11px;font-size:13px;cursor:pointer;min-width:42px}
+.zb.act{background:#ffc400;color:#000;font-weight:600}
 #bar{background:#000;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;gap:10px}
 #modes{display:flex;justify-content:center;gap:22px;font-size:14px}
 #modes span{opacity:.55;cursor:pointer;padding:2px 4px}
@@ -71,7 +75,11 @@ background-size:33.333% 33.333%}
       <button class="ib" id="bSet" title="Configurações do carimbo">⚙</button>
     </div>
     <div id="rec">● 00:00</div>
-    <div id="zoomwrap"><span>🔍</span><input type="range" id="zoom" min="1" max="1" step="0.1"><span id="zv">1x</span></div>
+    <div id="zoomwrap">
+      <div id="lenses" class="zrow"></div>
+      <div id="zpre" class="zrow"></div>
+      <div class="zrow" style="width:100%"><input type="range" id="zoom" min="1" max="1" step="0.1" style="flex:1;accent-color:#ffc400"><span id="zv">1×</span></div>
+    </div>
   </div>
   <div id="bar">
     <div id="modes"><span data-m="photo" class="act">FOTO</span><span data-m="video">VÍDEO</span></div>
@@ -196,19 +204,71 @@ $('bSet').onclick=()=>openP('pSet');
 async function startCam(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
   const w=cfg().res;
+  const video={width:{ideal:w},height:{ideal:w*9/16}};
+  if(lensId)video.deviceId={exact:lensId}; else video.facingMode={ideal:facing};
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:w},height:{ideal:w*9/16}}});
-  }catch(e){toast('Sem acesso à câmera: '+e.name,4000);return;}
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video});
+  }catch(e){
+    if(lensId){lensId=null;return startCam();}   // lente escolhida sumiu: volta ao automático
+    toast('Sem acesso à câmera: '+e.name,4000);return;
+  }
   view.srcObject=stream; track=stream.getVideoTracks()[0];
-  applyMirror();
+  dz=1; applyMirror();
   const caps=track.getCapabilities?track.getCapabilities():{};
   $('bTorch').style.display=caps.torch?'grid':'none';
-  const z=$('zoom'); if(caps.zoom){z.min=caps.zoom.min;z.max=caps.zoom.max;z.step=caps.zoom.step||0.1;z.value=caps.zoom.min;$('zoomwrap').style.display='flex';$('zv').textContent=caps.zoom.min.toFixed(1)+'x';}
-  else $('zoomwrap').style.display='none';
+  setupZoom(caps); refreshLenses();
 }
-function applyMirror(){view.style.transform=(facing==='user'&&cfg().mirror)?'scaleX(-1)':'';}
-$('bFlip').onclick=()=>{facing=facing==='user'?'environment':'user';startCam();};
-$('zoom').oninput=e=>{track.applyConstraints({advanced:[{zoom:+e.target.value}]}).catch(()=>{});$('zv').textContent=(+e.target.value).toFixed(1)+'x';};
+/* ---------- Zoom: lentes físicas + zoom óptico/híbrido do aparelho + zoom digital de reserva ---------- */
+let lensId=null, dz=1, hwZoom=false, zMin=1, zMax=1;
+const fmtZ=v=>(Math.round(v*10)/10).toString().replace('.',',')+'×';
+function setupZoom(caps){
+  const z=$('zoom'); hwZoom=!!caps.zoom;
+  if(hwZoom){zMin=caps.zoom.min;zMax=caps.zoom.max;z.step=caps.zoom.step||0.1;}
+  else{zMin=1;zMax=8;z.step=0.1;}   // sem zoom do aparelho: zoom digital (recorte)
+  z.min=zMin;z.max=zMax;
+  const start=Math.min(Math.max(1,zMin),zMax);   // começa em 1× (não na lente mais aberta)
+  const cand=[0.5,0.6,1,2,3,4,5,8,10].filter(v=>v>=zMin-0.01&&v<=zMax+0.01);
+  if(zMin<0.95&&!cand.some(v=>Math.abs(v-zMin)<0.05))cand.unshift(zMin);
+  const maxShown=hwZoom&&zMax>cand[cand.length-1]*1.2?zMax:null;   // topo do alcance
+  const pre=[...new Set(cand.map(v=>+v.toFixed(2)))]; if(maxShown)pre.push(+maxShown.toFixed(1));
+  $('zpre').innerHTML=pre.map(v=>`<button type="button" class="zb" data-z="${v}">${fmtZ(v)}</button>`).join('');
+  $('zoomwrap').style.display='flex';
+  setZoom(start);
+}
+function setZoom(v){
+  v=Math.min(Math.max(v,zMin),zMax);
+  if(hwZoom){track.applyConstraints({advanced:[{zoom:v}]}).catch(()=>{});dz=1;}
+  else dz=v;
+  applyMirror();
+  $('zoom').value=v;$('zv').textContent=fmtZ(v);
+  let best=null;document.querySelectorAll('#zpre .zb').forEach(b=>{b.classList.remove('act');const d=Math.abs(+b.dataset.z-v);if(best===null||d<best.d)best={b,d};});
+  if(best&&best.d<0.15)best.b.classList.add('act');
+}
+$('zpre').onclick=e=>{const z=e.target.dataset.z;if(z)setZoom(+z);};
+$('zoom').oninput=e=>setZoom(+e.target.value);
+// pinça com dois dedos no preview
+(()=>{let d0=0,z0=1;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  const st=$('stage');
+  st.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);z0=+$('zoom').value;}},{passive:true});
+  st.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){setZoom(z0*dist(e.touches)/d0);}},{passive:true});
+  st.addEventListener('touchend',()=>{d0=0;},{passive:true});})();
+// seletor das lentes físicas que o navegador expõe (ultra-angular, principal, tele...)
+async function refreshLenses(){
+  let devs=[];try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');}catch(_){}
+  const isFront=d=>/front|frontal|user|selfie/i.test(d.label);
+  const rank=d=>{const l=d.label.toLowerCase();return /ultra/.test(l)?0:/tele|zoom/.test(l)?2:1;};
+  const list=devs.filter(d=>facing==='user'?isFront(d):!isFront(d)).sort((a,b)=>rank(a)-rank(b));
+  const cur=track&&track.getSettings?track.getSettings().deviceId:null;
+  const nm=(d,i)=>{const l=d.label.toLowerCase();return /ultra/.test(l)?'Ultra-angular':/tele/.test(l)?'Teleobjetiva':/wide|back camera|principal|main|dual|triple/.test(l)&&!/ultra/.test(l)?'Principal':'Lente '+(i+1);};
+  $('lenses').innerHTML=list.length>1?list.map((d,i)=>`<button type="button" class="zb${d.deviceId===cur?' act':''}" data-id="${d.deviceId}">${nm(d,i)}</button>`).join(''):'';
+}
+$('lenses').onclick=e=>{const id=e.target.dataset.id;if(!id)return;lensId=id;startCam();};
+function drawVideo(ctx,vw,vh){
+  if(hwZoom||dz<=1.001){ctx.drawImage(view,0,0,vw,vh);return;}
+  const sw=vw/dz,sh=vh/dz;ctx.drawImage(view,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,vw,vh);
+}
+function applyMirror(){view.style.transform=[(facing==='user'&&cfg().mirror)?'scaleX(-1)':'',(!hwZoom&&dz>1.001)?`scale(${dz})`:''].join(' ').trim();}
+$('bFlip').onclick=()=>{facing=facing==='user'?'environment':'user';lensId=null;startCam();};
 let torch=false;
 $('bTorch').onclick=async()=>{torch=!torch;try{await track.applyConstraints({advanced:[{torch}]});$('bTorch').classList.toggle('on',torch);}catch(_){torch=false;toast('Lanterna indisponível');}};
 $('bGrid').onclick=()=>{const g=$('grid');const on=g.style.display!=='block';g.style.display=on?'block':'none';$('bGrid').classList.toggle('on',on);};
@@ -360,7 +420,7 @@ function frameCanvas(c){
   const vw=view.videoWidth,vh=view.videoHeight; const cv=document.createElement('canvas');cv.width=vw;cv.height=vh;
   const ctx=cv.getContext('2d');
   if(facing==='user'&&c.mirror){ctx.translate(vw,0);ctx.scale(-1,1);}
-  ctx.drawImage(view,0,0,vw,vh); ctx.setTransform(1,0,0,1,0,0);
+  drawVideo(ctx,vw,vh); ctx.setTransform(1,0,0,1,0,0);
   drawStamp(ctx,vw,vh,c); return cv;
 }
 async function takePhoto(){
@@ -374,7 +434,7 @@ async function takePhoto(){
 function startVideo(){
   const c=cfg(); const vw=view.videoWidth,vh=view.videoHeight;
   const cv=document.createElement('canvas');cv.width=vw;cv.height=vh;const ctx=cv.getContext('2d');
-  const draw=()=>{ctx.save();if(facing==='user'&&c.mirror){ctx.translate(vw,0);ctx.scale(-1,1);}ctx.drawImage(view,0,0,vw,vh);ctx.restore();drawStamp(ctx,vw,vh,c);drawLoop=requestAnimationFrame(draw);};
+  const draw=()=>{ctx.save();if(facing==='user'&&c.mirror){ctx.translate(vw,0);ctx.scale(-1,1);}drawVideo(ctx,vw,vh);ctx.restore();drawStamp(ctx,vw,vh,c);drawLoop=requestAnimationFrame(draw);};
   draw();
   const out=cv.captureStream(30);
   const mt=['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
