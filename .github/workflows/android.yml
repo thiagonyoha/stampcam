@@ -1,0 +1,62 @@
+name: Build Android APK
+
+# Gera o APK do StampCam (Capacitor) a partir dos arquivos web deste repositório.
+# Rodar em: Actions > Build Android APK > Run workflow. O APK sai em Releases.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Criar projeto Capacitor
+        run: |
+          mkdir -p cap/www
+          cp index.html manifest.json icon.svg cap/www/
+          cd cap
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+          echo '{"appId":"com.stampcam.app","appName":"StampCam","webDir":"www","backgroundColor":"#000000"}' > capacitor.config.json
+          npx cap add android
+          npx cap sync android
+
+      - name: Permissoes e icone
+        run: |
+          cd cap/android/app/src/main
+          PERMS='<uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-feature android:name="android.hardware.camera" android:required="false"/>'
+          sed -i "s#</manifest>#${PERMS}</manifest>#" AndroidManifest.xml
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-bin
+          rm -f res/mipmap-anydpi-v26/*.xml
+          for d in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $d
+            rsvg-convert -w "$2" -h "$2" "$GITHUB_WORKSPACE/icon.svg" -o "res/mipmap-$1/ic_launcher.png"
+            cp "res/mipmap-$1/ic_launcher.png" "res/mipmap-$1/ic_launcher_round.png"
+            rm -f "res/mipmap-$1/ic_launcher_foreground.png"
+          done
+          cat AndroidManifest.xml
+
+      - name: Compilar APK
+        working-directory: cap/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Publicar APK em Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp cap/android/app/build/outputs/apk/debug/app-debug.apk StampCam.apk
+          gh release create "android-${{ github.run_number }}" StampCam.apk --repo "$GITHUB_REPOSITORY" --title "StampCam Android #${{ github.run_number }}" --notes "APK de teste (assinatura debug). Baixe no celular e instale."
