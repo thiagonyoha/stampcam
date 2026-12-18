@@ -462,7 +462,23 @@ $('shut').onclick=async()=>{
   mode==='photo'?takePhoto():startVideo();
 };
 const name=ext=>{const d=new Date();return 'stamp_'+d.toISOString().replace(/[:.]/g,'-').slice(0,19)+'.'+ext;};
-function download(blob,n){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
+/* ---- Versão Android (Capacitor): salvar/compartilhar via plugins nativos; no navegador nada muda ---- */
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+const blobToB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b);});
+async function nativeSave(blob,name){
+  const FS=Capacitor.Plugins.Filesystem,data=await blobToB64(blob);
+  const dir=(/\.(mp4|webm)$/i.test(name)?'Movies':'Pictures')+'/StampCam';
+  try{await FS.writeFile({path:dir+'/'+name,data,directory:'EXTERNAL_STORAGE',recursive:true});toast('Salvo em '+dir);}
+  catch(_){await FS.writeFile({path:'StampCam/'+name,data,directory:'DOCUMENTS',recursive:true});toast('Salvo em Documentos/StampCam');}
+}
+async function nativeShare(blob,name){
+  const P=Capacitor.Plugins,data=await blobToB64(blob);
+  const f=await P.Filesystem.writeFile({path:name,data,directory:'CACHE'});
+  await P.Share.share({title:'StampCam',files:[f.uri]});
+}
+function download(blob,n){
+  if(NATIVE){nativeSave(blob,n).catch(e=>toast('Erro ao salvar: '+(e&&e.message||e),4000));return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 
 /* ---------- Galeria (IndexedDB) ---------- */
 let db;
@@ -487,7 +503,7 @@ function openItem(it){cur=it;const u=URL.createObjectURL(it.blob);
   $('vbox').innerHTML=it.type==='photo'?`<img src="${u}">`:`<video src="${u}" controls playsinline></video>`;openP('pView');}
 const curName=()=>name(cur.type==='photo'?'jpg':cur.ext||'webm');
 $('vSave').onclick=()=>download(cur.blob,curName());
-$('vShare').onclick=async()=>{const f=new File([cur.blob],curName(),{type:cur.blob.type});
+$('vShare').onclick=async()=>{if(NATIVE){try{await nativeShare(cur.blob,curName());}catch(_){}return;}const f=new File([cur.blob],curName(),{type:cur.blob.type});
   if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f]});}catch(_){}else toast('Compartilhar não suportado aqui; use Baixar');};
 $('vDel').onclick=()=>{tx('readwrite').delete(cur.id).onsuccess=()=>{closeP('pView');refreshThumb();$('thumb').click();};};
 $('gClear').onclick=()=>{if(confirm('Apagar toda a galeria do app?'))tx('readwrite').clear().onsuccess=()=>{refreshThumb();$('thumb').click();};};
@@ -587,7 +603,7 @@ tplState();
 startCam();startGps();
 /* Atualização automática: busca sw.js novo ao abrir, ao voltar ao app e a cada hora;
    quando uma versão nova assume o controle, a página recarrega sozinha (adiada se estiver gravando vídeo). */
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!NATIVE){
   const hadCtrl=!!navigator.serviceWorker.controller; let reloaded=false, pending=false;
   const doReload=()=>{if(reloaded)return;if(recorder){pending=true;return;}reloaded=true;location.reload();};
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadCtrl)doReload();});
